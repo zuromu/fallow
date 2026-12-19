@@ -1,5 +1,7 @@
 //! The root `workspace_diagnostics` of an audit is the complete list of the run,
 //! or it is absent and the dead-code section has the complete list (issue #7028).
+//! The root of an audit and of bare `fallow` says that the run is empty only when
+//! no analysis had a source file.
 
 #![allow(
     clippy::expect_used,
@@ -247,4 +249,32 @@ fn a_released_ci_integration_sees_the_diagnostics_of_each_analysis() {
         }),
         "{report}"
     );
+}
+
+#[test]
+fn the_report_of_bare_fallow_says_that_the_run_is_empty_only_when_each_analysis_is() {
+    let partial = small_repository("only.test.ts", "console.log(1);\n");
+    let empty = small_repository("README.md", "text");
+    for (project, args, expected) in [
+        (&partial, &["--production-health"][..], 0),
+        (&partial, &["--production-dupes"], 0),
+        (&partial, &["--production-dead-code"], 0),
+        (&partial, &["--production"], 1),
+        (&empty, &[], 1),
+        (&empty, &["--production-health"], 1),
+        (&empty, &["--only", "health"], 1),
+    ] {
+        let common = ["--format", "json", "--quiet", "--no-cache"];
+        let report = parse_json(&run_fallow_raw_in_dir_with_env(
+            project.path(),
+            &[&common, args].concat(),
+            &[],
+        ));
+        let entries = report["workspace_diagnostics"].as_array().expect("a list");
+        let count = entries
+            .iter()
+            .filter(|entry| entry["kind"] == EMPTY)
+            .count();
+        assert_eq!(count, expected, "{args:?}: {entries:?}");
+    }
 }

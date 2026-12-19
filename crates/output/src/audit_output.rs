@@ -5,7 +5,7 @@ use fallow_config::{AuditGate, AuditWorsened};
 use fallow_types::envelope::{ElapsedMs, SchemaVersion, ToolVersion};
 use fallow_types::output::NextStep;
 use fallow_types::workspace::{
-    WorkspaceDiagnostic, WorkspaceDiagnosticKind, merge_workspace_diagnostics,
+    WorkspaceDiagnostic, merge_workspace_diagnostics, whole_run_diagnostics,
 };
 use serde::Serialize;
 use std::path::Path;
@@ -192,14 +192,6 @@ impl<'a> AuditSectionDiagnostics<'a> {
     }
 }
 
-/// Whether the diagnostic says that an analysis had no source file.
-const fn states_no_source_files(diagnostic: &WorkspaceDiagnostic) -> bool {
-    matches!(
-        diagnostic.kind,
-        WorkspaceDiagnosticKind::NoSourceFilesAnalyzed { .. }
-    )
-}
-
 /// The root `workspace_diagnostics` of the audit envelope: the complete list of
 /// the run, or an empty list when the dead-code section already states
 /// everything and the run has no notice.
@@ -210,10 +202,8 @@ const fn states_no_source_files(diagnostic: &WorkspaceDiagnostic) -> bool {
 /// template up to 3.59 read that section only when the root has no array, and a
 /// partial list would turn off their empty-analysis gate.
 ///
-/// `no-source-files-analyzed` is a fact of the whole run at the root, and CI
-/// fails a job on it. With a production mode for one analysis, only that
-/// analysis can be without a source file. The root has the kind, one time, only
-/// when each analysis that ran has it.
+/// The root has `no-source-files-analyzed` only when each analysis that ran has
+/// it, see [`whole_run_diagnostics`].
 ///
 /// Two diagnostics are the same when the kind with its payload and the path are
 /// equal, as in [`merge_workspace_diagnostics`]. The run notices come first. The
@@ -223,16 +213,12 @@ pub fn audit_root_diagnostics(
     sections: AuditSectionDiagnostics<'_>,
     root: &Path,
 ) -> Vec<WorkspaceDiagnostic> {
-    let mut state_empty_run = sections
-        .ran()
-        .all(|diagnostics| diagnostics.iter().any(states_no_source_files));
+    let mut at_root = whole_run_diagnostics(sections.ran());
     let mut entries = |section: Option<&[WorkspaceDiagnostic]>| -> Vec<WorkspaceDiagnostic> {
         section
             .unwrap_or_default()
             .iter()
-            .filter(|diagnostic| {
-                !states_no_source_files(diagnostic) || std::mem::take(&mut state_empty_run)
-            })
+            .filter(|diagnostic| at_root(diagnostic))
             .map(|diagnostic| diagnostic.clone().into_root_relative(root))
             .collect()
     };

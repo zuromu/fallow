@@ -23,7 +23,9 @@ use fallow_output::{
     serialize_feature_flags_json_output, strip_root_prefix,
 };
 use fallow_types::envelope::{ElapsedMs, SchemaVersion, ToolVersion};
-use fallow_types::workspace::{WorkspaceDiagnostic, merge_workspace_diagnostics};
+use fallow_types::workspace::{
+    WorkspaceDiagnostic, merge_workspace_diagnostics, whole_run_diagnostics,
+};
 use serde::Serialize;
 use std::path::Path;
 use std::time::Duration;
@@ -121,7 +123,8 @@ pub fn serialize_combined_programmatic_json(
 /// recorded.
 ///
 /// Each section carries the diagnostics owned by its run. The combined root
-/// unions those values without importing process-global history.
+/// unions those values without importing process-global history. The union has
+/// `no-source-files-analyzed` only when each analysis has it.
 fn combined_workspace_diagnostics(
     dead_code: Option<&DeadCodeProgrammaticOutput>,
     health: Option<&HealthProgrammaticOutput>,
@@ -133,12 +136,19 @@ fn combined_workspace_diagnostics(
         }),
         health.map_or_else(Vec::new, |health| health.workspace_diagnostics.clone()),
     );
-    merge_workspace_diagnostics(
+    let mut merged = merge_workspace_diagnostics(
         merged,
         duplication.map_or_else(Vec::new, |duplication| {
             duplication.output.workspace_diagnostics.clone()
         }),
-    )
+    );
+    let analyses = [
+        dead_code.map(|section| section.output.workspace_diagnostics.as_slice()),
+        health.map(|section| section.workspace_diagnostics.as_slice()),
+        duplication.map(|section| section.output.workspace_diagnostics.as_slice()),
+    ];
+    merged.retain(whole_run_diagnostics(analyses.into_iter().flatten()));
+    merged
 }
 
 /// Serialize typed decision-surface output into the stable JSON contract.

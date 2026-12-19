@@ -1070,22 +1070,28 @@ fn print_combined_json(
 /// between runs of the same command. Every section instead carries the list its
 /// own analysis observed, captured from that walk's return value, so the union
 /// is the same on every run and cannot import process-global history.
+///
+/// The union has `no-source-files-analyzed` only when each analysis has it.
 fn combined_workspace_diagnostics(
     input: &CombinedJsonPrintInput<'_>,
 ) -> Vec<fallow_config::WorkspaceDiagnostic> {
-    let slices: [&[fallow_config::WorkspaceDiagnostic]; 3] = [
+    let analyses: Vec<&[fallow_config::WorkspaceDiagnostic]> = [
         input
             .check_result
-            .map_or(&[][..], |result| result.workspace_diagnostics.as_slice()),
+            .map(|result| result.workspace_diagnostics.as_slice()),
         input
             .health_result
-            .map_or(&[][..], |result| result.workspace_diagnostics.as_slice()),
+            .map(|result| result.workspace_diagnostics.as_slice()),
         input
             .dupes_result
-            .and_then(|result| result.workspace_diagnostics.as_deref())
-            .unwrap_or_default(),
-    ];
-    fallow_types::workspace::merge_workspace_diagnostic_slices(&slices)
+            .and_then(|result| result.workspace_diagnostics.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mut merged = fallow_types::workspace::merge_workspace_diagnostic_slices(&analyses);
+    merged.retain(fallow_types::workspace::whole_run_diagnostics(analyses));
+    merged
 }
 
 fn build_combined_json_output(

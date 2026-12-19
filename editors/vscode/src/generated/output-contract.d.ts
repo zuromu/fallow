@@ -20297,6 +20297,8 @@ health?: (HealthReportSection | null)
  * combined envelope carries them here rather than inside a section, so a
  * run that skips a section (`--skip check`, `--only health`,
  * `--only dupes`) still reports every diagnostic its analyses recorded.
+ * One kind is an exception: `no-source-files-analyzed` is present only
+ * when every analysis that ran had no source file.
  */
 workspace_diagnostics?: WorkspaceDiagnostic[]
 /**

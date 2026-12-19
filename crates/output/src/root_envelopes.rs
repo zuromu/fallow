@@ -356,6 +356,8 @@ pub struct CombinedOutput<Check, Dupes, Health> {
     /// combined envelope carries them here rather than inside a section, so a
     /// run that skips a section (`--skip check`, `--only health`,
     /// `--only dupes`) still reports every diagnostic its analyses recorded.
+    /// One kind is an exception: `no-source-files-analyzed` is present only
+    /// when every analysis that ran had no source file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workspace_diagnostics: Vec<WorkspaceDiagnostic>,
     /// Read-only follow-up commands aggregated across the combined run's

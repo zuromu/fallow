@@ -6,7 +6,10 @@
     reason = "tests use expect to keep fixture setup concise"
 )]
 
-use fallow_api::{AnalysisOptions, AuditOptions, run_audit, serialize_audit_programmatic_json};
+use fallow_api::{
+    AnalysisOptions, AuditOptions, CombinedOptions, run_audit, run_combined,
+    serialize_audit_programmatic_json, serialize_combined_programmatic_json,
+};
 
 use crate::common::{commit, git, write};
 
@@ -107,5 +110,33 @@ fn the_root_says_that_the_run_is_empty_only_when_each_analysis_is() {
             entries.iter().filter(|entry| entry["kind"] == kind).count()
         });
         assert_eq!(empty, expected, "{file}: {report}");
+    }
+}
+
+#[test]
+fn the_combined_root_says_that_the_run_is_empty_only_when_each_analysis_is() {
+    for (file, content, expected) in [
+        ("only.test.ts", "console.log(1);\n", 0),
+        ("README.md", "text", 1),
+    ] {
+        let project = tempfile::tempdir().expect("temp dir");
+        let root = dunce::canonicalize(project.path()).expect("canonical root");
+        write(&root, "package.json", r#"{"name":"combined"}"#);
+        write(&root, file, content);
+        let report = run_combined(&CombinedOptions {
+            analysis: AnalysisOptions {
+                root: Some(root),
+                no_cache: true,
+                ..AnalysisOptions::default()
+            },
+            production_health: Some(true),
+            ..CombinedOptions::default()
+        })
+        .and_then(serialize_combined_programmatic_json)
+        .expect("combined runs");
+        let entries = report["workspace_diagnostics"].as_array().expect("a list");
+        let kind = "no-source-files-analyzed";
+        let empty = entries.iter().filter(|entry| entry["kind"] == kind).count();
+        assert_eq!(empty, expected, "{file}: {entries:?}");
     }
 }

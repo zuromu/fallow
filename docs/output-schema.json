@@ -300,7 +300,7 @@
           "items": {
             "$ref": "#/definitions/WorkspaceDiagnostic"
           },
-          "description": "The complete list of the workspace diagnostics of the audit, when the\n`dead_code` section alone does not state all of them. The list is\npresent when the run has a notice, such as a flag without effect, or\nwhen the duplication or health analysis has a diagnostic that\n`dead_code` does not carry, such as a source file that only the health\nanalysis could not parse. It then repeats the entries of\n`dead_code.workspace_diagnostics`. Absent when the run has no such\nentry: `dead_code.workspace_diagnostics` is then the complete list."
+          "description": "The complete list of the workspace diagnostics of the audit, when the\n`dead_code` section alone does not state all of them. The list is\npresent when the run has a notice, such as a flag without effect, or\nwhen the duplication or health analysis has a diagnostic that\n`dead_code` does not carry, such as a source file that only the health\nanalysis could not parse. It then repeats the entries of\n`dead_code.workspace_diagnostics`. Absent when the run has no such\nentry: `dead_code.workspace_diagnostics` is then the complete list.\n\n`no-source-files-analyzed` is in this list only when every analysis\nthat ran had no source file. When only some of them had none, for\nexample with `--production-health` on a project of test files, this\nlist leaves the kind out, and `dead_code.workspace_diagnostics` has it\nwhen the dead-code analysis is one of them."
         },
         "next_steps": {
           "type": "array",

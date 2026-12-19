@@ -4,7 +4,9 @@ use crate::{AuditCommand, CodeClimateIssue, codeclimate_issues_to_value};
 use fallow_config::{AuditGate, AuditWorsened};
 use fallow_types::envelope::{ElapsedMs, SchemaVersion, ToolVersion};
 use fallow_types::output::NextStep;
-use fallow_types::workspace::{WorkspaceDiagnostic, merge_workspace_diagnostics};
+use fallow_types::workspace::{
+    WorkspaceDiagnostic, WorkspaceDiagnosticKind, merge_workspace_diagnostics,
+};
 use serde::Serialize;
 use std::path::Path;
 
@@ -168,16 +170,34 @@ pub fn audit_run_notices<'a>(
         .fold(Vec::new(), merge_workspace_diagnostics)
 }
 
-/// The workspace diagnostics of each audit section; a section that did not run
-/// has an empty list.
+/// The workspace diagnostics of each audit section; `None` for an analysis that
+/// did not run, or that took its file list from another analysis, which then
+/// has the diagnostics.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AuditSectionDiagnostics<'a> {
     /// The diagnostics that the dead-code section of the envelope carries.
-    pub dead_code: &'a [WorkspaceDiagnostic],
+    pub dead_code: Option<&'a [WorkspaceDiagnostic]>,
     /// The diagnostics of the duplication analysis.
-    pub duplication: &'a [WorkspaceDiagnostic],
+    pub duplication: Option<&'a [WorkspaceDiagnostic]>,
     /// The diagnostics of the health analysis.
-    pub health: &'a [WorkspaceDiagnostic],
+    pub health: Option<&'a [WorkspaceDiagnostic]>,
+}
+
+impl<'a> AuditSectionDiagnostics<'a> {
+    /// The list of each analysis that has one.
+    pub fn ran(self) -> impl Iterator<Item = &'a [WorkspaceDiagnostic]> {
+        [self.dead_code, self.duplication, self.health]
+            .into_iter()
+            .flatten()
+    }
+}
+
+/// Whether the diagnostic says that an analysis had no source file.
+const fn states_no_source_files(diagnostic: &WorkspaceDiagnostic) -> bool {
+    matches!(
+        diagnostic.kind,
+        WorkspaceDiagnosticKind::NoSourceFilesAnalyzed { .. }
+    )
 }
 
 /// The root `workspace_diagnostics` of the audit envelope: the complete list of
@@ -190,6 +210,11 @@ pub struct AuditSectionDiagnostics<'a> {
 /// template up to 3.59 read that section only when the root has no array, and a
 /// partial list would turn off their empty-analysis gate.
 ///
+/// `no-source-files-analyzed` is a fact of the whole run at the root, and CI
+/// fails a job on it. With a production mode for one analysis, only that
+/// analysis can be without a source file. The root has the kind, one time, only
+/// when each analysis that ran has it.
+///
 /// Two diagnostics are the same when the kind with its payload and the path are
 /// equal, as in [`merge_workspace_diagnostics`]. The run notices come first. The
 /// other entries are sorted, so their order does not depend on the analysis
@@ -198,17 +223,24 @@ pub fn audit_root_diagnostics(
     sections: AuditSectionDiagnostics<'_>,
     root: &Path,
 ) -> Vec<WorkspaceDiagnostic> {
-    let relative = |diagnostics: &[WorkspaceDiagnostic]| -> Vec<WorkspaceDiagnostic> {
-        diagnostics
+    let mut state_empty_run = sections
+        .ran()
+        .all(|diagnostics| diagnostics.iter().any(states_no_source_files));
+    let mut entries = |section: Option<&[WorkspaceDiagnostic]>| -> Vec<WorkspaceDiagnostic> {
+        section
+            .unwrap_or_default()
             .iter()
+            .filter(|diagnostic| {
+                !states_no_source_files(diagnostic) || std::mem::take(&mut state_empty_run)
+            })
             .map(|diagnostic| diagnostic.clone().into_root_relative(root))
             .collect()
     };
-    let dead_code = merge_workspace_diagnostics(Vec::new(), relative(sections.dead_code));
+    let dead_code = merge_workspace_diagnostics(Vec::new(), entries(sections.dead_code));
     let stated = dead_code.len();
     let complete = [sections.duplication, sections.health]
         .into_iter()
-        .map(relative)
+        .map(entries)
         .fold(dead_code, merge_workspace_diagnostics);
     let added = complete.len() > stated;
     let (mut diagnostics, mut others): (Vec<_>, Vec<_>) = complete

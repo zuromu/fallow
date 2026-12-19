@@ -292,9 +292,9 @@ pub struct DupesResult {
     /// per-analysis `production` split stops them from sharing a file list, and
     /// each walk replaces the process registry's source-discovery set for the
     /// root, so only a by-value snapshot answers "what did the dupes walk skip"
-    /// the same way on every run (issue #2366). Empty when the run reused
+    /// the same way on every run (issue #2366). `None` when the run reused
     /// another analysis's discovery: that analysis carries the same list.
-    pub workspace_diagnostics: Vec<fallow_config::WorkspaceDiagnostic>,
+    pub workspace_diagnostics: Option<Vec<fallow_config::WorkspaceDiagnostic>>,
     /// Whether `--format json` carries the verbatim source text per clone
     /// instance. Mirrors `DupesOptions::include_fragments`.
     pub include_fragments: bool,
@@ -435,7 +435,7 @@ fn execute_dupes_inner(
         opts.changed_files.or(changed_files_from_since.as_ref());
     let change_scope_request = change_scope_request(opts, effective_changed_files);
 
-    let mut workspace_diagnostics = Vec::new();
+    let mut workspace_diagnostics = None;
     let (analysis, change_scope) = match pre_discovered {
         Some(pre) => {
             let change_scope =
@@ -463,7 +463,7 @@ fn execute_dupes_inner(
                 &dupes_config,
                 effective_changed_files,
             );
-            workspace_diagnostics = analysis::session_workspace_diagnostics(&session);
+            workspace_diagnostics = Some(analysis::session_workspace_diagnostics(&session));
             (analysis, change_scope)
         }
     };
@@ -800,7 +800,7 @@ fn print_dupes_result_with_grouping(input: DupesResultGroupingInput<'_>) -> Exit
         package_baselines: &result.package_baselines,
         root: &result.config.root,
         rules: &result.config.rules,
-        workspace_diagnostics: &result.workspace_diagnostics,
+        workspace_diagnostics: result.workspace_diagnostics.as_deref().unwrap_or_default(),
         elapsed: result.elapsed,
         quiet: input.quiet,
         explain: input.explain,

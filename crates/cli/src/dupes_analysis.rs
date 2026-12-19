@@ -233,7 +233,7 @@ pub(super) fn print_run_notes(result: &DupesResult, opts: &DupesOptions<'_>) {
         super::print_dupes_performance(result, opts.output);
     }
     crate::report::config_pattern_text::print_section_stderr_notes(
-        &result.workspace_diagnostics,
+        result.workspace_diagnostics.as_deref().unwrap_or_default(),
         opts.output,
         opts.quiet,
     );

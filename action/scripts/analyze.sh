@@ -1877,12 +1877,15 @@ fi
 # One aggregated warning rather than one per kind: GitHub caps annotations at
 # ten per level per step, and thirteen kinds would silently drop the tail while
 # competing with the baseline advisory for the same budget.
+#
+# An entry can be in both lists. The short keys come before the whole entry,
+# because a sort that compares whole entries is slow on a large list.
 ANALYSIS_DEGRADED=false
 DEGRADED_SUMMARY=$(jq_debug -r '
-  [ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.degrades_analysis == true) ]
+  [ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.degrades_analysis == true) | [.kind, .path, .message, .] ]
   | unique
-  | group_by(.kind)
-  | map("\(.[0].kind) (\(length))")
+  | group_by(.[0])
+  | map("\(.[0][0]) (\(length))")
   | join(", ")
 ' "$RESULTS_FILE" || true)
 if [ -n "$DEGRADED_SUMMARY" ]; then

@@ -105,8 +105,7 @@ pub fn print_inert_flag(
 
 /// The run notices of an audit, for the notes on stderr.
 pub fn audit_run_notices(result: &crate::audit::AuditResult) -> Vec<WorkspaceDiagnostic> {
-    let sections = audit_section_diagnostics(result);
-    fallow_api::audit_run_notices([sections.dead_code, sections.duplication, sections.health])
+    fallow_api::audit_run_notices(audit_section_diagnostics(result).ran())
 }
 
 /// The root `workspace_diagnostics` of the JSON envelope of an audit.
@@ -122,7 +121,8 @@ pub fn audit_root_diagnostics(result: &crate::audit::AuditResult) -> Vec<Workspa
     })
 }
 
-/// The workspace diagnostics of each analysis that the audit ran.
+/// The workspace diagnostics of each analysis that the audit ran with its own
+/// file list.
 fn audit_section_diagnostics(
     result: &crate::audit::AuditResult,
 ) -> fallow_api::AuditSectionDiagnostics<'_> {
@@ -130,15 +130,15 @@ fn audit_section_diagnostics(
         dead_code: result
             .check
             .as_ref()
-            .map_or(&[], |check| check.workspace_diagnostics.as_slice()),
+            .map(|check| check.workspace_diagnostics.as_slice()),
         duplication: result
             .dupes
             .as_ref()
-            .map_or(&[], |dupes| dupes.workspace_diagnostics.as_slice()),
+            .and_then(|dupes| dupes.workspace_diagnostics.as_deref()),
         health: result
             .health
             .as_ref()
-            .map_or(&[], |health| health.workspace_diagnostics.as_slice()),
+            .map(|health| health.workspace_diagnostics.as_slice()),
     }
 }
 

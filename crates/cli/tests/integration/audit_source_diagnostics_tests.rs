@@ -95,8 +95,10 @@ const READ: (&str, &str) = ("source-read-failure", "broken.test.ts");
 const SKIPPED: (&str, &str) = ("skipped-large-file", "large.test.ts");
 const PARSED: (&str, &str) = ("source-parse-degraded", "syntax.test.ts");
 
+const EMPTY: &str = "no-source-files-analyzed";
+
 /// The entries at the root. Each entry of the dead-code section is also there,
-/// and no entry is there twice.
+/// except that this one analysis had no source file. No entry is there twice.
 fn complete_root(report: &Value) -> &Value {
     let root = &report["workspace_diagnostics"];
     let entries = root.as_array().expect("the root has a list");
@@ -107,6 +109,7 @@ fn complete_root(report: &Value) -> &Value {
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|entry| entry["kind"] != EMPTY)
     {
         assert!(entries.contains(entry), "{entry} is only in the section");
     }
@@ -178,36 +181,70 @@ fn released_ci_list(report: &Value) -> &[Value] {
     .map_or(&[], Vec::as_slice)
 }
 
+/// Whether the empty-analysis gate of those integrations fails the job.
+fn released_ci_gate(report: &Value) -> bool {
+    released_ci_list(report)
+        .iter()
+        .any(|entry| entry["kind"] == EMPTY)
+}
+
 #[test]
-fn a_released_ci_integration_still_sees_an_empty_dead_code_analysis() {
-    // Only the health analysis reads a test file.
-    let health_adds = small_repository("only.test.ts", "const = ;");
-    let notice_adds = small_repository("README.md", "text");
-    for (project, args, env, added) in [
+fn the_root_says_that_the_run_is_empty_only_when_each_analysis_is() {
+    let entry = |content| {
+        let project = small_repository("only.test.ts", content);
+        let manifest = r#"{"name":"audit","main":"only.test.ts"}"#;
+        std::fs::write(project.path().join("package.json"), manifest).expect("write manifest");
+        commit_all(project.path(), "entry");
+        project
+    };
+    let valid = entry("console.log(1);\n");
+    let invalid = entry("const = ;");
+    let empty = small_repository("README.md", "text");
+    let notice = &[("FALLOW_PRODUCTION", "maybe")][..];
+    // The root count is absent when the report has no root list.
+    for (project, args, env, in_root, gate) in [
+        // One analysis is empty and another one read the test file.
+        (&valid, &["--production-health"][..], &[][..], None, false),
+        (&valid, &["--production-dupes"], &[], None, false),
+        (&valid, &["--production-health"], notice, Some(0), false),
         (
-            &health_adds,
-            &["--production-dead-code"][..],
-            &[][..],
-            "source-parse-degraded",
-        ),
-        (
-            &notice_adds,
+            &valid,
+            &["--skip", "dead-code", "--production-health"],
             &[],
-            &[("FALLOW_PRODUCTION", "maybe")],
-            "env-value-ignored",
+            Some(0),
+            false,
         ),
+        // The dead-code section says that it had no source file.
+        (&valid, &["--production-dead-code"], &[], None, true),
+        (&invalid, &["--production-dead-code"], &[], Some(0), false),
+        // No analysis has a source file.
+        (&empty, &[], &[], None, true),
+        (&empty, &["--production-health"], &[], None, true),
+        (&empty, &[], notice, Some(1), true),
+        (&empty, &["--only", "health"], &[], Some(1), true),
+        (&empty, &["--skip", "dead-code"], &[], Some(1), true),
     ] {
         let report = audit_with_env(project.path(), args, env);
-        complete_root(&report);
-        let kinds: Vec<_> = released_ci_list(&report)
-            .iter()
-            .filter(|entry| entry["degrades_analysis"] == true)
-            .filter_map(|entry| entry["kind"].as_str())
-            .collect();
-        assert!(kinds.contains(&added), "{args:?}: {kinds:?}");
-        assert!(
-            kinds.contains(&"no-source-files-analyzed"),
-            "{args:?}: {kinds:?}"
-        );
+        let root = report.get("workspace_diagnostics").map(|_| {
+            let entries = complete_root(&report).as_array().expect("a list");
+            entries
+                .iter()
+                .filter(|entry| entry["kind"] == EMPTY)
+                .count()
+        });
+        assert_eq!(root, in_root, "{args:?}: {report}");
+        assert_eq!(released_ci_gate(&report), gate, "{args:?}");
     }
+}
+
+#[test]
+fn a_released_ci_integration_sees_the_diagnostics_of_each_analysis() {
+    let project = small_repository("only.test.ts", "const = ;");
+    let report = audit(project.path(), &["--production-dead-code"]);
+    assert!(
+        released_ci_list(&report).iter().any(|entry| {
+            entry["kind"] == "source-parse-degraded" && entry["degrades_analysis"] == true
+        }),
+        "{report}"
+    );
 }

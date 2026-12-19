@@ -104,8 +104,9 @@ fn print_section_ignore_list_notes(
     if opts.quiet || report::config_pattern_text::section_document_carries(opts.output) {
         return;
     }
-    let dupes_diagnostics =
-        dupes_result.map_or(&[][..], |result| result.workspace_diagnostics.as_slice());
+    let dupes_diagnostics = dupes_result
+        .and_then(|result| result.workspace_diagnostics.as_deref())
+        .unwrap_or_default();
     let health_diagnostics =
         health_result.map_or(&[][..], |result| result.workspace_diagnostics.as_slice());
     if dupes_diagnostics.is_empty() && health_diagnostics.is_empty() {
@@ -1081,7 +1082,8 @@ fn combined_workspace_diagnostics(
             .map_or(&[][..], |result| result.workspace_diagnostics.as_slice()),
         input
             .dupes_result
-            .map_or(&[][..], |result| result.workspace_diagnostics.as_slice()),
+            .and_then(|result| result.workspace_diagnostics.as_deref())
+            .unwrap_or_default(),
     ];
     fallow_types::workspace::merge_workspace_diagnostic_slices(&slices)
 }

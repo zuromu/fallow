@@ -70,3 +70,42 @@ fn the_root_names_the_files_that_only_health_could_not_read() {
         }
     }
 }
+
+#[test]
+fn the_root_says_that_the_run_is_empty_only_when_each_analysis_is() {
+    for (file, content, production_health, expected) in [
+        // The production health analysis is empty; dead code read the file.
+        ("only.test.ts", "console.log(1);\n", true, 0),
+        ("README.md", "text", true, 1),
+        ("README.md", "text", false, 1),
+    ] {
+        let project = tempfile::tempdir().expect("temp dir");
+        let root = dunce::canonicalize(project.path()).expect("canonical root");
+        git(&root, &["init", "-q"]);
+        write(&root, "package.json", r#"{"name":"audit"}"#);
+        commit(&root, "base");
+        write(&root, file, content);
+        commit(&root, "head");
+        let report = run_audit(&AuditOptions {
+            analysis: AnalysisOptions {
+                root: Some(root),
+                no_cache: true,
+                ..AnalysisOptions::default()
+            },
+            base: Some("HEAD~1".to_owned()),
+            production_health: Some(production_health),
+            ..AuditOptions::default()
+        })
+        .and_then(serialize_audit_programmatic_json)
+        .expect("audit runs");
+        // A reader takes the section only when the root has no list.
+        let list = report
+            .get("workspace_diagnostics")
+            .unwrap_or_else(|| &report["dead_code"]["workspace_diagnostics"]);
+        let empty = list.as_array().map_or(0, |entries| {
+            let kind = "no-source-files-analyzed";
+            entries.iter().filter(|entry| entry["kind"] == kind).count()
+        });
+        assert_eq!(empty, expected, "{file}: {report}");
+    }
+}

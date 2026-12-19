@@ -266,6 +266,12 @@ pub struct AuditOutput<Verdict, Summary, Attribution, DeadCode, Duplication, Com
     /// analysis could not parse. It then repeats the entries of
     /// `dead_code.workspace_diagnostics`. Absent when the run has no such
     /// entry: `dead_code.workspace_diagnostics` is then the complete list.
+    ///
+    /// `no-source-files-analyzed` is in this list only when every analysis
+    /// that ran had no source file. When only some of them had none, for
+    /// example with `--production-health` on a project of test files, this
+    /// list leaves the kind out, and `dead_code.workspace_diagnostics` has it
+    /// when the dead-code analysis is one of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workspace_diagnostics: Vec<WorkspaceDiagnostic>,
     /// Read-only follow-up commands computed from this run's findings. See

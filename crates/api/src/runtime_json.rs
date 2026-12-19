@@ -238,13 +238,9 @@ fn audit_root_diagnostics(output: &AuditProgrammaticOutput) -> Vec<WorkspaceDiag
         .unwrap_or_else(|| Path::new(""));
     crate::audit_root_diagnostics(
         crate::AuditSectionDiagnostics {
-            dead_code: dead_code.map_or(&[], |section| {
-                section.output.workspace_diagnostics.as_slice()
-            }),
-            duplication: duplication.map_or(&[], |section| {
-                section.output.workspace_diagnostics.as_slice()
-            }),
-            health: health.map_or(&[], |section| section.workspace_diagnostics.as_slice()),
+            dead_code: dead_code.map(|section| section.output.workspace_diagnostics.as_slice()),
+            duplication: duplication.map(|section| section.output.workspace_diagnostics.as_slice()),
+            health: health.map(|section| section.workspace_diagnostics.as_slice()),
         },
         root,
     )

@@ -6073,6 +6073,23 @@ else
   fail "empty analysis: exits 1 behind the input" "got $GATE_EXIT"
 fi
 
+# #7028: the root of an audit has the complete list, or a run notice only (3.59
+# and older), and `dead_code` has the list of that analysis. The step reads both
+# and counts an entry that is in both one time.
+EMPTY_ENTRY='{"path":".","kind":"no-source-files-analyzed","message":"m","excluded_file_count":3,"degrades_analysis":true}'
+OFF_ENTRY='{"path":".","kind":"requested-rule-off","message":"m","rule":"unused-exports","flag":"--unused-exports"}'
+PARSE_ENTRY='{"path":"a.ts","kind":"source-parse-degraded","message":"m","degrades_analysis":true}'
+for AUDIT_ROOT in "$PARSE_ENTRY" "$EMPTY_ENTRY,$OFF_ENTRY,$PARSE_ENTRY"; do
+  AUDIT_LISTS="\"workspace_diagnostics\":[$AUDIT_ROOT],\"dead_code\":{\"workspace_diagnostics\":[$EMPTY_ENTRY,$OFF_ENTRY]}"
+  run_gate_analyze "$(gate_envelope '' "$AUDIT_LISTS")" INPUT_COMMAND="audit" INPUT_FAIL_ON_ISSUES="false" INPUT_FAIL_ON_EMPTY_ANALYSIS="true"
+  assert_contains "$GATE_STDOUT" "no-source-files-analyzed (1), source-parse-degraded (1)" \
+    "audit: the degraded warning reads both diagnostic lists"
+  assert_contains "$GATE_STDOUT" "::error::Fallow analyzed no source file at all" \
+    "audit: the empty-analysis gate reads the dead_code list beside a root list"
+  assert_contains "$GATE_STDOUT" "rules are off in config: unused-exports (--unused-exports). Set" \
+    "audit: a rule that is off in both lists is named one time"
+done
+
 # A gate name that is not a plain identifier never reaches an output or a
 # workflow command.
 run_gate_analyze "$(gate_envelope '{"evil\ninjected=1":{"status":"fail","enforced":true}}')" \

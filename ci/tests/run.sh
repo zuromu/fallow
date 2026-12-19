@@ -3517,6 +3517,28 @@ OUT=$(run_generated_gitlab_fixture "$GATE_WORK" \
 assert_not_contains "$OUT" "could not apply" \
   "gitlab requests: an unwritten output file is not reported as an unscoped run"
 
+# #7028: the root of an audit has the complete list, or a run notice only (3.59
+# and older), and `dead_code` has the list of that analysis. The step reads both
+# and counts an entry that is in both one time.
+EMPTY_ENTRY='{"path":".","kind":"no-source-files-analyzed","message":"m","excluded_file_count":3,"degrades_analysis":true}'
+OFF_ENTRY='{"path":".","kind":"requested-rule-off","message":"m","rule":"unused-exports","flag":"--unused-exports"}'
+PARSE_ENTRY='{"path":"a.ts","kind":"source-parse-degraded","message":"m","degrades_analysis":true}'
+for AUDIT_ROOT in "$PARSE_ENTRY" "$EMPTY_ENTRY,$OFF_ENTRY,$PARSE_ENTRY"; do
+  AUDIT_LISTS="\"workspace_diagnostics\":[$AUDIT_ROOT],\"dead_code\":{\"workspace_diagnostics\":[$EMPTY_ENTRY,$OFF_ENTRY]}"
+  ENVELOPE=$(gitlab_gate_envelope '' "$AUDIT_LISTS")
+  OUT=$(run_generated_gitlab_fixture "$GATE_WORK" \
+    MOCK_GATE_ENVELOPE="$ENVELOPE" \
+    FALLOW_COMMAND=audit \
+    FALLOW_FAIL_ON_ISSUES=false \
+    FALLOW_FAIL_ON_EMPTY_ANALYSIS=true) || true
+  assert_contains "$OUT" "no-source-files-analyzed (1), source-parse-degraded (1)" \
+    "gitlab audit: the degraded warning reads both diagnostic lists"
+  assert_contains "$OUT" "ERROR: Fallow analyzed no source file at all" \
+    "gitlab audit: the empty-analysis gate reads the dead_code list beside a root list"
+  assert_contains "$OUT" "rules are off in config: unused-exports (--unused-exports). Set" \
+    "gitlab audit: a rule that is off in both lists is named one time"
+done
+
 EMPTY='"workspace_diagnostics":[{"path":".","kind":"no-source-files-analyzed","message":"m","excluded_file_count":3,"degrades_analysis":true}]'
 ENVELOPE=$(gitlab_gate_envelope '' "$EMPTY")
 OUT=$(run_generated_gitlab_fixture "$GATE_WORK" \

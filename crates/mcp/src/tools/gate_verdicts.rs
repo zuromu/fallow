@@ -181,12 +181,12 @@ fn verdict_warnings(root: &Map<String, Value>) -> Vec<String> {
 /// Where a run publishes the diagnostics that say it was degraded, in the
 /// order they are looked for.
 ///
-/// The single-analysis and combined envelopes carry them at the root; `audit`
-/// carries the run notices at the root and the diagnostics of each walk
-/// inside its sub-analysis sections. The degraded sentence reads every site
-/// and counts a `(path, kind)` that an earlier site holds once, because a
-/// combined envelope repeats a section diagnostic at the root and adding up
-/// two views of the same walk would report every kind twice.
+/// The single-analysis and combined envelopes carry them at the root. `audit`
+/// carries those of dead code inside that section, and the complete list at the
+/// root when another analysis or a run notice adds an entry. The degraded
+/// sentence reads every site and counts a `(path, kind)` that an earlier site
+/// holds once, because adding up two views of the same walk would report every
+/// kind twice.
 const DIAGNOSTIC_SITES: &[&[&str]] = &[
     &["workspace_diagnostics"],
     &["dead_code", "workspace_diagnostics"],

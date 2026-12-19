@@ -2454,10 +2454,14 @@ cleared_complexity?: (ClearedComplexityReport | null)
  */
 workspace_changes?: (WorkspaceChangesReport | null)
 /**
- * The run notices of the audit, such as a flag without effect or an
- * environment variable whose value the run ignores. The sub-analysis
- * sections carry the other workspace diagnostics. Absent when the run
- * has no notice.
+ * The complete list of the workspace diagnostics of the audit, when the
+ * `dead_code` section alone does not state all of them. The list is
+ * present when the run has a notice, such as a flag without effect, or
+ * when the duplication or health analysis has a diagnostic that
+ * `dead_code` does not carry, such as a source file that only the health
+ * analysis could not parse. It then repeats the entries of
+ * `dead_code.workspace_diagnostics`. Absent when the run has no such
+ * entry: `dead_code.workspace_diagnostics` is then the complete list.
  */
 workspace_diagnostics?: WorkspaceDiagnostic[]
 /**

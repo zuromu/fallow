@@ -2318,7 +2318,8 @@ variables:
       # ── Degraded analysis ────────────────────────────────────────────
       ANALYSIS_DEGRADED=false
       DEGRADED_SUMMARY=$(jq -r '
-        [ (.workspace_diagnostics // .dead_code.workspace_diagnostics // [])[] | select(.degrades_analysis == true) ]
+        [ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.degrades_analysis == true) ]
+        | unique
         | group_by(.kind)
         | map("\(.[0].kind) (\(length))")
         | join(", ")
@@ -2333,7 +2334,8 @@ variables:
       # never reaches the pipeline. The kind does not degrade the analysis, so
       # the block above skips it. One aggregated line.
       REQUESTED_RULES_OFF=$(jq -r '
-        [ (.workspace_diagnostics // .dead_code.workspace_diagnostics // [])[] | select(.kind == "requested-rule-off") | "\(.rule) (\(.flag))" ]
+        [ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.kind == "requested-rule-off") | "\(.rule) (\(.flag))" ]
+        | unique
         | join(", ")
       ' fallow-results.json || true)
       if [ -n "$REQUESTED_RULES_OFF" ]; then
@@ -2391,7 +2393,7 @@ variables:
         echo "WARNING: Fallow config entries matched nothing in this run, so they have no effect: ${UNMATCHED_CONFIG_PATTERNS}. Fix a typo, or remove the entry from the config."
       fi
 
-      if jq -e '[ (.workspace_diagnostics // .dead_code.workspace_diagnostics // [])[] | select(.kind == "no-source-files-analyzed") ] | length > 0' fallow-results.json > /dev/null 2>&1; then
+      if jq -e '[ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.kind == "no-source-files-analyzed") ] | length > 0' fallow-results.json > /dev/null 2>&1; then
         EMPTY_ANALYSIS_MESSAGE="Fallow analyzed no source file at all, so every count this run reports is zero because nothing was measured, not because the project is clean. Check FALLOW_ROOT, ignorePatterns, and any path or workspace filter."
         if [ "$FALLOW_FAIL_ON_EMPTY_ANALYSIS" = "true" ]; then
           GATE_FAILURES+=("$EMPTY_ANALYSIS_MESSAGE")

@@ -1,0 +1,4 @@
+### Fixed
+
+- **`fallow audit` now reports the diagnostics of each analysis that it ran.** The JSON report had only those of the dead-code analysis. With `--only health`, for example, the `parse-error` gate could fail on a file for which the report had no diagnostic. When the report has a `workspace_diagnostics` array at its root, that array is now the complete list of the run. It then repeats the entries of the `dead_code` section. The MCP `audit` tool gives the same result. (Closes [#7028](https://github.com/fallow-rs/fallow/issues/7028))
+- **The GitHub Action and the GitLab template no longer miss an incomplete audit.** When an audit had a run notice, such as a flag without effect, they did not show the warning for an incomplete analysis. `fail-on-empty-analysis` also did not fail the job. The new CLI corrects this for an older pinned Action or template too. ([#7028](https://github.com/fallow-rs/fallow/issues/7028))

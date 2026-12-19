@@ -103,24 +103,43 @@ pub fn print_inert_flag(
     notice
 }
 
-/// The run notices of an audit, for the root `workspace_diagnostics` of its
-/// JSON envelope. The sub-analysis sections carry the other diagnostics.
+/// The run notices of an audit, for the notes on stderr.
 pub fn audit_run_notices(result: &crate::audit::AuditResult) -> Vec<WorkspaceDiagnostic> {
-    let sections = [
-        result
+    let sections = audit_section_diagnostics(result);
+    fallow_api::audit_run_notices([sections.dead_code, sections.duplication, sections.health])
+}
+
+/// The root `workspace_diagnostics` of the JSON envelope of an audit.
+pub fn audit_root_diagnostics(result: &crate::audit::AuditResult) -> Vec<WorkspaceDiagnostic> {
+    let (check, health, dupes) = (&result.check, &result.health, &result.dupes);
+    let config = check
+        .as_ref()
+        .map(|check| &check.config)
+        .or_else(|| health.as_ref().map(|health| &health.config))
+        .or_else(|| dupes.as_ref().map(|dupes| &dupes.config));
+    config.map_or_else(Vec::new, |config| {
+        fallow_api::audit_root_diagnostics(audit_section_diagnostics(result), &config.root)
+    })
+}
+
+/// The workspace diagnostics of each analysis that the audit ran.
+fn audit_section_diagnostics(
+    result: &crate::audit::AuditResult,
+) -> fallow_api::AuditSectionDiagnostics<'_> {
+    fallow_api::AuditSectionDiagnostics {
+        dead_code: result
             .check
             .as_ref()
-            .map(|check| check.workspace_diagnostics.as_slice()),
-        result
+            .map_or(&[], |check| check.workspace_diagnostics.as_slice()),
+        duplication: result
             .dupes
             .as_ref()
-            .map(|dupes| dupes.workspace_diagnostics.as_slice()),
-        result
+            .map_or(&[], |dupes| dupes.workspace_diagnostics.as_slice()),
+        health: result
             .health
             .as_ref()
-            .map(|health| health.workspace_diagnostics.as_slice()),
-    ];
-    fallow_api::audit_run_notices(sections.into_iter().flatten())
+            .map_or(&[], |health| health.workspace_diagnostics.as_slice()),
+    }
 }
 
 #[cfg(test)]

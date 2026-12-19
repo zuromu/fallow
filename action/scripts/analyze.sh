@@ -1879,7 +1879,8 @@ fi
 # competing with the baseline advisory for the same budget.
 ANALYSIS_DEGRADED=false
 DEGRADED_SUMMARY=$(jq_debug -r '
-  [ (.workspace_diagnostics // .dead_code.workspace_diagnostics // [])[] | select(.degrades_analysis == true) ]
+  [ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.degrades_analysis == true) ]
+  | unique
   | group_by(.kind)
   | map("\(.[0].kind) (\(length))")
   | join(", ")
@@ -1894,7 +1895,8 @@ fi
 # reaches the job log. The kind does not degrade the analysis, so the block
 # above skips it. One aggregated line, for the same annotation budget.
 REQUESTED_RULES_OFF=$(jq_debug -r '
-  [ (.workspace_diagnostics // .dead_code.workspace_diagnostics // [])[] | select(.kind == "requested-rule-off") | "\(.rule) (\(.flag))" ]
+  [ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.kind == "requested-rule-off") | "\(.rule) (\(.flag))" ]
+  | unique
   | join(", ")
 ' "$RESULTS_FILE" || true)
 if [ -n "$REQUESTED_RULES_OFF" ]; then
@@ -1961,7 +1963,7 @@ if [ -n "$UNMATCHED_CONFIG_PATTERNS" ]; then
   echo "::warning::Fallow config entries matched nothing in this run, so they have no effect: ${UNMATCHED_CONFIG_PATTERNS}. Fix a typo, or remove the entry from the config."
 fi
 
-if jq -e '[ (.workspace_diagnostics // .dead_code.workspace_diagnostics // [])[] | select(.kind == "no-source-files-analyzed") ] | length > 0' "$RESULTS_FILE" > /dev/null 2>&1; then
+if jq -e '[ ((.workspace_diagnostics // []), (.dead_code.workspace_diagnostics // []))[] | select(.kind == "no-source-files-analyzed") ] | length > 0' "$RESULTS_FILE" > /dev/null 2>&1; then
   EMPTY_ANALYSIS_MESSAGE="Fallow analyzed no source file at all, so every count this run reports is zero because nothing was measured, not because the project is clean. Check the analysis root, ignorePatterns, and any path or workspace filter."
   if [ "${INPUT_FAIL_ON_EMPTY_ANALYSIS:-}" = "true" ]; then
     GATE_FAILURES+=("$EMPTY_ANALYSIS_MESSAGE")

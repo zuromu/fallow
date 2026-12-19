@@ -188,6 +188,7 @@ pub fn serialize_audit_programmatic_json(
         .as_ref()
         .map(|complexity| serialize_audit_complexity(complexity, base_snapshot))
         .transpose()?;
+    let workspace_diagnostics = audit_root_diagnostics(&output);
 
     crate::serialize_audit_json(
         crate::AuditJsonOutputInput {
@@ -214,24 +215,7 @@ pub fn serialize_audit_programmatic_json(
             diff_risk: output.diff_risk,
             cleared_complexity: output.cleared_complexity,
             workspace_changes: Some(output.workspace_changes),
-            workspace_diagnostics: crate::audit_run_notices(
-                [
-                    output
-                        .dead_code
-                        .as_ref()
-                        .map(|section| section.output.workspace_diagnostics.as_slice()),
-                    output
-                        .duplication
-                        .as_ref()
-                        .map(|section| section.output.workspace_diagnostics.as_slice()),
-                    output
-                        .complexity
-                        .as_ref()
-                        .map(|section| section.workspace_diagnostics.as_slice()),
-                ]
-                .into_iter()
-                .flatten(),
-            ),
+            workspace_diagnostics,
             next_steps: output.next_steps,
         },
         output.telemetry_analysis_run_id.as_deref(),
@@ -241,6 +225,29 @@ pub fn serialize_audit_programmatic_json(
             .with_code("FALLOW_SERIALIZE_AUDIT_REPORT")
             .with_context("audit")
     })
+}
+
+/// The root `workspace_diagnostics` of the audit envelope.
+fn audit_root_diagnostics(output: &AuditProgrammaticOutput) -> Vec<WorkspaceDiagnostic> {
+    let dead_code = output.dead_code.as_ref();
+    let (duplication, health) = (output.duplication.as_ref(), output.complexity.as_ref());
+    let root = dead_code
+        .map(|section| section.root.as_path())
+        .or_else(|| health.map(|section| section.root.as_path()))
+        .or_else(|| duplication.map(|section| section.root.as_path()))
+        .unwrap_or_else(|| Path::new(""));
+    crate::audit_root_diagnostics(
+        crate::AuditSectionDiagnostics {
+            dead_code: dead_code.map_or(&[], |section| {
+                section.output.workspace_diagnostics.as_slice()
+            }),
+            duplication: duplication.map_or(&[], |section| {
+                section.output.workspace_diagnostics.as_slice()
+            }),
+            health: health.map_or(&[], |section| section.workspace_diagnostics.as_slice()),
+        },
+        root,
+    )
 }
 
 /// Serialize the audit envelope's dead-code sub-result.

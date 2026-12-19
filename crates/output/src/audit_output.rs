@@ -4,7 +4,9 @@ use crate::{AuditCommand, CodeClimateIssue, codeclimate_issues_to_value};
 use fallow_config::{AuditGate, AuditWorsened};
 use fallow_types::envelope::{ElapsedMs, SchemaVersion, ToolVersion};
 use fallow_types::output::NextStep;
+use fallow_types::workspace::{WorkspaceDiagnostic, merge_workspace_diagnostics};
 use serde::Serialize;
+use std::path::Path;
 
 /// Verdict for the audit command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -142,9 +144,9 @@ pub struct AuditJsonOutputInput<DeadCode, Duplication, Complexity> {
     /// Advisory workspace changes; `None` or an empty report omits the
     /// member.
     pub workspace_changes: Option<crate::WorkspaceChangesReport>,
-    /// The run notices of the audit; an empty list omits the root member.
-    /// See [`audit_run_notices`].
-    pub workspace_diagnostics: Vec<fallow_types::workspace::WorkspaceDiagnostic>,
+    /// The root diagnostics of the audit; an empty list omits the root member.
+    /// See [`audit_root_diagnostics`].
+    pub workspace_diagnostics: Vec<WorkspaceDiagnostic>,
     /// Suggested follow-up commands for the consumer.
     pub next_steps: Vec<NextStep>,
 }
@@ -152,8 +154,8 @@ pub struct AuditJsonOutputInput<DeadCode, Duplication, Complexity> {
 /// The run notices among the workspace diagnostics of the audit sections,
 /// once each, for the root `workspace_diagnostics` of the audit envelope.
 pub fn audit_run_notices<'a>(
-    sections: impl IntoIterator<Item = &'a [fallow_types::workspace::WorkspaceDiagnostic]>,
-) -> Vec<fallow_types::workspace::WorkspaceDiagnostic> {
+    sections: impl IntoIterator<Item = &'a [WorkspaceDiagnostic]>,
+) -> Vec<WorkspaceDiagnostic> {
     sections
         .into_iter()
         .map(|diagnostics| {
@@ -163,10 +165,66 @@ pub fn audit_run_notices<'a>(
                 .cloned()
                 .collect()
         })
-        .fold(
-            Vec::new(),
-            fallow_types::workspace::merge_workspace_diagnostics,
-        )
+        .fold(Vec::new(), merge_workspace_diagnostics)
+}
+
+/// The workspace diagnostics of each audit section; a section that did not run
+/// has an empty list.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AuditSectionDiagnostics<'a> {
+    /// The diagnostics that the dead-code section of the envelope carries.
+    pub dead_code: &'a [WorkspaceDiagnostic],
+    /// The diagnostics of the duplication analysis.
+    pub duplication: &'a [WorkspaceDiagnostic],
+    /// The diagnostics of the health analysis.
+    pub health: &'a [WorkspaceDiagnostic],
+}
+
+/// The root `workspace_diagnostics` of the audit envelope: the complete list of
+/// the run, or an empty list when the dead-code section already states
+/// everything and the run has no notice.
+///
+/// The envelope sections of the duplication and health analyses have no member
+/// for a diagnostic, so the root carries theirs (issue #7028). The entries of
+/// the dead-code section are in the list too: the GitHub Action and the GitLab
+/// template up to 3.59 read that section only when the root has no array, and a
+/// partial list would turn off their empty-analysis gate.
+///
+/// Two diagnostics are the same when the kind with its payload and the path are
+/// equal, as in [`merge_workspace_diagnostics`]. The run notices come first. The
+/// other entries are sorted, so their order does not depend on the analysis
+/// that ends first.
+pub fn audit_root_diagnostics(
+    sections: AuditSectionDiagnostics<'_>,
+    root: &Path,
+) -> Vec<WorkspaceDiagnostic> {
+    let relative = |diagnostics: &[WorkspaceDiagnostic]| -> Vec<WorkspaceDiagnostic> {
+        diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.clone().into_root_relative(root))
+            .collect()
+    };
+    let dead_code = merge_workspace_diagnostics(Vec::new(), relative(sections.dead_code));
+    let stated = dead_code.len();
+    let complete = [sections.duplication, sections.health]
+        .into_iter()
+        .map(relative)
+        .fold(dead_code, merge_workspace_diagnostics);
+    let added = complete.len() > stated;
+    let (mut diagnostics, mut others): (Vec<_>, Vec<_>) = complete
+        .into_iter()
+        .partition(|diagnostic| diagnostic.kind.is_run_notice());
+    if !added && diagnostics.is_empty() {
+        return Vec::new();
+    }
+    others.sort_by(|left, right| {
+        left.path
+            .cmp(&right.path)
+            .then_with(|| left.kind.id().cmp(right.kind.id()))
+            .then_with(|| left.message.cmp(&right.message))
+    });
+    diagnostics.append(&mut others);
+    diagnostics
 }
 
 /// Typed audit SARIF assembly input.

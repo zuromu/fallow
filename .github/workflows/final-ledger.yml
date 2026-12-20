@@ -1,0 +1,94 @@
+name: Runtime ledger probe
+on:
+  push:
+    branches: [test/binary-size-probe]
+permissions: {}
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {name: main, sha: 002e2964094ffa3b4278ab7f52bb5dfe884a54ca}
+          - {name: v4, sha: 73b803c2f735ee85257485b9acb31fab0e0024c4}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - env:
+          NAME: ${{ matrix.name }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+          sudo fallocate -l 20G /swap-ledger
+          sudo chmod 600 /swap-ledger
+          sudo mkswap /swap-ledger
+          sudo swapon /swap-ledger
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --locked --release -p fallow-cli --bin fallow --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/fallow "/tmp/$NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bin-${{ matrix.name }}
+          path: /tmp/${{ matrix.name }}
+          retention-days: 3
+  rows:
+    name: rows ${{ matrix.project }} ${{ matrix.set }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {project: knip, set: ledger, url: 'https://github.com/webpro-nl/knip', sha: 9f8ddd482ef69d0ef09406563183903b383a45d8}
+          - {project: next.js, set: ledger, url: 'https://github.com/vercel/next.js', sha: ed7d2cef246dcb3e2955c018fd8b2027e0ff8eed}
+          - {project: astro, set: ledger, url: 'https://github.com/withastro/astro', sha: 868892ba788369128a09ba7640f0364678190431}
+          - {project: typescript, set: ledger, url: 'https://github.com/microsoft/TypeScript', sha: c63de15a992d37f0d6cec03ac7631872838602cb}
+          - {project: backstage, set: same-files, url: 'https://github.com/backstage/backstage', sha: 9f116ddce0acc8defc8ae6aa399e6861d4c08663}
+          - {project: next.js, set: same-files, url: 'https://github.com/vercel/next.js', sha: ed7d2cef246dcb3e2955c018fd8b2027e0ff8eed}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: probe
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: bin-*
+          merge-multiple: true
+          path: /tmp/bin
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - env:
+          URL: ${{ matrix.url }}
+          SHA: ${{ matrix.sha }}
+          PROJECT: ${{ matrix.project }}
+          ROWS: ${{ matrix.set }}
+          LOOPS: '10'
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind
+          chmod +x /tmp/bin/*
+          grep -m1 'model name' /proc/cpuinfo
+          git init -q /tmp/p
+          git -C /tmp/p fetch -q --depth 12 "$URL" "$SHA"
+          git -C /tmp/p checkout -q FETCH_HEAD
+          cd /tmp/p
+          npm install -g corepack@latest > /dev/null && corepack enable
+          # Backstage runs without installed dependencies, as in the earlier memory measurements.
+          case "$PROJECT" in
+            typescript) npm ci --ignore-scripts ;;
+            backstage) true ;;
+            *) pnpm install --frozen-lockfile --ignore-scripts ;;
+          esac > /tmp/install.log 2>&1 || { tail -30 /tmp/install.log; exit 1; }
+          cd - && python3 probe/hosted.py "$PROJECT" "$ROWS" "$LOOPS"

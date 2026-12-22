@@ -210,7 +210,11 @@ impl Request {
         if let Ok(serde_json::Value::Object(fields)) = body {
             object.extend(fields);
         }
-        serde_json::Value::Object(object).to_string()
+        // Node readline treats U+2028 and U+2029 as line breaks.
+        serde_json::Value::Object(object)
+            .to_string()
+            .replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029")
     }
 }
 
@@ -956,5 +960,27 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&shutdown).unwrap(),
             serde_json::json!({"v":1,"id":5,"type":"shutdown"})
         );
+    }
+
+    #[test]
+    fn a_request_line_escapes_u2028_and_u2029() {
+        let line = Request::Replay(ReplayRequest {
+            file: "src/a.ts".to_owned(),
+            export: "add\u{2028}\u{2029}".to_owned(),
+            mutant_id: "m1".to_owned(),
+            args: vec![serde_json::json!("a\u{2028}b\u{2029}c")],
+            calls: 1,
+            call_timeout_ms: 1000,
+            clock_ms: 1,
+            seed: 2,
+        })
+        .to_line(1, 6);
+        assert!(!line.contains('\u{2028}'));
+        assert!(!line.contains('\u{2029}'));
+        assert!(line.contains("\\u2028"));
+        assert!(line.contains("\\u2029"));
+        let decoded: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(decoded["export"], "add\u{2028}\u{2029}");
+        assert_eq!(decoded["args"][0], "a\u{2028}b\u{2029}c");
     }
 }

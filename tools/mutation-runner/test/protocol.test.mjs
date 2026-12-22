@@ -83,6 +83,16 @@ test(
 );
 
 test(
+  "a request and response keep U+2028 and U+2029 inside one JSON line",
+  withCompanion(async (companion) => {
+    const response = await companion.request({ id: 1, type: "explode\u2028\u2029" });
+    assert.equal(response.id, 1);
+    assert.equal(response.error.code, "bad-request");
+    assert.match(response.error.message, /unknown request type/);
+  }),
+);
+
+test(
   "init in a project without the runner gives runner-not-found",
   withCompanion(async (companion) => {
     const root = mkdtempSync(join(tmpdir(), "fallow-mutation-empty-"));

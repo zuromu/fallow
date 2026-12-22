@@ -113,7 +113,10 @@ export const startCompanion = ({
     });
   };
   const sendRaw = (text) => child.stdin.write(`${text}\n`);
-  const send = (message) => sendRaw(JSON.stringify({ v: WIRE_PROTOCOL_VERSION, ...message }));
+  const escapeLineSeparators = (text) =>
+    text.replace(/\u2028/gu, "\\u2028").replace(/\u2029/gu, "\\u2029");
+  const send = (message) =>
+    sendRaw(escapeLineSeparators(JSON.stringify({ v: WIRE_PROTOCOL_VERSION, ...message })));
   const requestWithProgress = async (message) => {
     send(message);
     const progress = [];

@@ -48,9 +48,16 @@ const wellFormed = (_key, value) => {
   return value;
 };
 
+// Node readline treats U+2028 and U+2029 as line breaks, so the raw
+// characters would split a JSON line on the read side.
+const escapeLineSeparators = (text) =>
+  text.replace(/\u2028/gu, "\\u2028").replace(/\u2029/gu, "\\u2029");
+
 const createSender = (token) => (message) =>
   new Promise((resolve) => {
-    writeProtocol(`${token} ${JSON.stringify(message, wellFormed)}\n`, () => resolve());
+    writeProtocol(`${token} ${escapeLineSeparators(JSON.stringify(message, wellFormed))}\n`, () =>
+      resolve(),
+    );
   });
 
 const loadAdapter = async (runner) => {

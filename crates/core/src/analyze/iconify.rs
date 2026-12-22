@@ -94,7 +94,7 @@ fn declared_iconify_collection_names(declared: &FxHashSet<String>) -> Vec<String
 fn icon_name_matches_collection(icon_name: &str, collection: &str) -> bool {
     icon_name
         .strip_prefix(collection)
-        .is_some_and(|rest| rest.starts_with('-') && rest.len() > 1)
+        .is_some_and(|rest| rest.starts_with('-') && (rest.len() > 1 || rest == "-"))
 }
 
 /// The icon set of an unplugin-icons import: `lucide` for `~icons/lucide/x`.
@@ -274,6 +274,25 @@ mod tests {
         assert_eq!(
             iconify_packages_for_modules(&[module], FxHashSet::default(), &declared),
             vec!["@iconify-json/simple-icons"]
+        );
+    }
+
+    #[test]
+    fn template_literal_prefix_credits_declared_collection() {
+        let module = ModuleInfo {
+            template_facts: fallow_types::extract::TemplateFacts {
+                iconify_icon_names: vec!["circle-flags-".to_string()],
+                ..Default::default()
+            }
+            .into_option(),
+            ..empty_module()
+        };
+        let declared = ["@iconify-json/circle-flags".to_string()]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            iconify_packages_for_modules(&[module], FxHashSet::default(), &declared),
+            vec!["@iconify-json/circle-flags"]
         );
     }
 

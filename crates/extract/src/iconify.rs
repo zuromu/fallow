@@ -56,6 +56,28 @@ static NUXT_UI_ICON_PROP: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// Matches a Vue script-side `icon` property whose value is a template literal
+/// with a static `i-<collection>-` prefix, e.g. `` icon: `i-circle-flags-${code}` ``.
+/// Capture group 1 is the collection prefix with trailing dash, without `i-`.
+static NUXT_UI_ICON_PROP_TEMPLATE_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+    crate::static_regex(
+        r#"(?m)(?:^|[,{]\s*)(?:icon|["']icon["'])\s*:\s*`i-([a-z0-9]+(?:-[a-z0-9]+)*-)\$\{"#,
+    )
+});
+
+/// Matches a template literal with a static `i-<collection>-` prefix, e.g.
+/// `` `i-circle-flags-${code}` ``. Capture group 1 is the collection prefix with
+/// trailing dash, without `i-`.
+static I_PREFIX_TEMPLATE_LITERAL: LazyLock<Regex> =
+    LazyLock::new(|| crate::static_regex(r#"`i-([a-z0-9]+(?:-[a-z0-9]+)*-)\$\{"#));
+
+/// Matches a static markup attribute (`name` or `icon`) whose value uses the
+/// Nuxt UI `i-<collection>-<icon>` shape, e.g. `<UIcon name="i-lucide-home" />`.
+/// Capture group 1 is the class suffix without `i-`.
+static ICON_ATTR_I_FORM: LazyLock<Regex> = LazyLock::new(|| {
+    crate::static_regex(r#"[\s"'/](?:icon|name)\s*=\s*["']i-([a-z0-9]+(?:-[a-z0-9]+)+)["']"#)
+});
+
 /// Matches HTML markup comments so a commented-out icon usage does not credit
 /// its package. Mirrors the comment-strip-before-scan approach in `css.rs` /
 /// `html.rs`. JS/JSX comment forms (`//`, `/* */`, `{/* */}`) are not stripped:
@@ -110,8 +132,10 @@ pub fn extract_iconify_prefixes(path: &Path, source: &str) -> Vec<String> {
 }
 
 /// Extract deduped Nuxt UI icon class suffixes from static Vue SFC script-side
-/// `icon` properties. Returned names omit the leading `i-`; core resolves them
-/// against declared `@iconify-json/*` packages using longest-prefix matching.
+/// `icon` properties and static markup `icon`/`name` attributes using the
+/// `i-<collection>-<name>` shape. Returned names omit the leading `i-`; core
+/// resolves them against declared `@iconify-json/*` packages using
+/// longest-prefix matching.
 #[must_use]
 pub fn extract_iconify_icon_names(path: &Path, source: &str) -> Vec<String> {
     if !is_vue_path(path) {
@@ -119,7 +143,7 @@ pub fn extract_iconify_icon_names(path: &Path, source: &str) -> Vec<String> {
     }
 
     let bytes = source.as_bytes();
-    if NUXT_ICON_PREFIX_FINDER.find(bytes).is_none() || ICON_FINDER.find(bytes).is_none() {
+    if NUXT_ICON_PREFIX_FINDER.find(bytes).is_none() {
         return Vec::new();
     }
 
@@ -127,6 +151,21 @@ pub fn extract_iconify_icon_names(path: &Path, source: &str) -> Vec<String> {
         .captures_iter(source)
         .map(|caps| caps[1].to_string())
         .collect();
+    names.extend(
+        NUXT_UI_ICON_PROP_TEMPLATE_PREFIX
+            .captures_iter(source)
+            .map(|caps| caps[1].to_string()),
+    );
+    names.extend(
+        I_PREFIX_TEMPLATE_LITERAL
+            .captures_iter(source)
+            .map(|caps| caps[1].to_string()),
+    );
+    names.extend(
+        ICON_ATTR_I_FORM
+            .captures_iter(source)
+            .map(|caps| caps[1].to_string()),
+    );
     names.sort_unstable();
     names.dedup();
     names
@@ -244,5 +283,21 @@ mod tests {
             r"const link = { icon: 'i-simple-icons-github' }",
         );
         assert!(names.is_empty());
+    }
+
+    #[test]
+    fn extracts_nuxt_ui_icon_name_from_markup_attribute() {
+        let source = r#"<template><UIcon name="i-lucide-arrow-right" /></template>"#;
+        assert_eq!(icon_names(source), vec!["lucide-arrow-right"]);
+    }
+
+    #[test]
+    fn extracts_template_literal_icon_collection_prefix() {
+        let source = r#"
+            <script setup lang="ts">
+            const flag = (code: string) => `i-circle-flags-${code}`
+            </script>
+        "#;
+        assert_eq!(icon_names(source), vec!["circle-flags-"]);
     }
 }

@@ -47,6 +47,9 @@ pub struct CombinedJsonOutputInput<'a, M: CloneMetadata> {
     /// leaves this `None`; an entry whose `status` is not `applied` means the
     /// report is wider than what was asked for.
     pub request_outcomes: Option<crate::RequestOutcomes>,
+    /// The `--group-by` mode of the run, emitted as the root `grouped_by`.
+    /// `None` for an ungrouped run and for the programmatic route.
+    pub grouped_by: Option<crate::GroupByMode>,
 
     /// Dead-code section; `None` omits `check` from the envelope.
     pub check: Option<CombinedCheckJsonSection<'a>>,
@@ -199,6 +202,7 @@ pub fn combined_render_model<M: CloneMetadata>(
 
     let output = CombinedOutput {
         package_baselines: input.package_baselines,
+        grouped_by: input.grouped_by,
         schema_version: SchemaVersion(COMBINED_SCHEMA_VERSION),
         version: ToolVersion(env!("CARGO_PKG_VERSION").to_string()),
         elapsed_ms: ElapsedMs(elapsed_ms_for_output(input.elapsed)),
@@ -309,6 +313,7 @@ mod tests {
     #[test]
     fn combined_json_root_contains_stable_envelope_fields() {
         let root = combined_render_model(CombinedJsonOutputInput {
+            grouped_by: None,
             package_baselines: Vec::new(),
             gate_outcomes: None,
             request_outcomes: None,
@@ -405,6 +410,7 @@ mod tests {
         };
 
         let output = combined_render_model(CombinedJsonOutputInput {
+            grouped_by: None,
             package_baselines: Vec::new(),
             gate_outcomes: None,
             request_outcomes: None,
@@ -447,6 +453,7 @@ mod tests {
             );
         let health = HealthReport::default();
         let output = combined_render_model(CombinedJsonOutputInput {
+            grouped_by: None,
             package_baselines: Vec::new(),
             gate_outcomes: None,
             request_outcomes: None,
@@ -482,6 +489,7 @@ mod tests {
     ) -> serde_json::Value {
         let results = AnalysisResults::default();
         combined_render_model(CombinedJsonOutputInput {
+            grouped_by: None,
             package_baselines: Vec::new(),
             gate_outcomes: None,
             request_outcomes: None,

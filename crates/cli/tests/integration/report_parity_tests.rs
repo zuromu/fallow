@@ -530,6 +530,62 @@ fn saved_reports_preserve_native_health_duplication_and_combined_output() {
     );
 }
 
+/// A grouped bare run saves its `--group-by` mode, so the saved Markdown groups
+/// the dead-code findings like the direct run (issue #7481). The other formats
+/// of a bare run stay flat, saved and direct alike.
+#[test]
+fn saved_grouped_combined_report_keeps_the_dead_code_groups() {
+    let root = workspace_fixture("tests/fixtures/basic-project");
+    let extra = ["--group-by", "directory"];
+    let json = run(&root, &analysis_args(None, &root, "json", &extra));
+    let envelope: serde_json::Value = serde_json::from_slice(&json.stdout).expect("analysis JSON");
+    assert_eq!(envelope["grouped_by"], "directory");
+
+    let saved_dir = tempfile::tempdir().expect("saved report tempdir");
+    let saved_path = saved_dir.path().join("results.json");
+    std::fs::write(&saved_path, &json.stdout).expect("write saved report");
+    let render = |format: &str| {
+        let saved = run(
+            &root,
+            &[
+                "report".to_string(),
+                "--from".to_string(),
+                saved_path.display().to_string(),
+                "--root".to_string(),
+                root.display().to_string(),
+                "--quiet".to_string(),
+                "--format".to_string(),
+                format.to_string(),
+            ],
+        );
+        assert!(
+            saved.status.success(),
+            "saved {format} failed: {}",
+            String::from_utf8_lossy(&saved.stderr)
+        );
+        let direct = run(&root, &analysis_args(None, &root, format, &extra));
+        (
+            String::from_utf8_lossy(&saved.stdout).into_owned(),
+            String::from_utf8_lossy(&direct.stdout).into_owned(),
+        )
+    };
+
+    let (saved, direct) = render("markdown");
+    let dead_code = |body: &str| {
+        body.split("## Fallow: no code duplication found")
+            .next()
+            .map(str::to_owned)
+    };
+    assert!(saved.starts_with("## Fallow: 7 findings found (grouped)\n\n## src (5 findings)\n"));
+    assert!(saved.contains("\n## package.json (2 findings)\n"));
+    assert_eq!(dead_code(&saved), dead_code(&direct));
+
+    for format in ["codeclimate", "sarif"] {
+        let (saved, direct) = render(format);
+        assert_eq!(saved, direct, "saved {format} must match the direct run");
+    }
+}
+
 /// The saved-report parity case of each command that `fallow report --from`
 /// renders, as `(command, test)`. A new command row that renders needs a case
 /// here and a test that compares its saved and direct output.

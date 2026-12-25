@@ -175,7 +175,7 @@ impl SavedMarkdown {
                 groups: fallow_output::build_health_groups_markdown(envelope, ""),
                 type_aware: saved_type_aware(envelope)?,
             })),
-            EnvelopeKind::Combined => parse_saved_combined(envelope, root),
+            EnvelopeKind::Combined => parse_saved_combined(envelope, root, resolver),
             EnvelopeKind::Audit | EnvelopeKind::Security | EnvelopeKind::Fix => {
                 Err(saved_markdown_unsupported(kind))
             }
@@ -252,6 +252,7 @@ impl SavedDeadCode {
 fn parse_saved_combined(
     envelope: &serde_json::Value,
     root: &Path,
+    resolver: Option<&OwnershipResolver>,
 ) -> Result<SavedMarkdown, String> {
     if !super::ci::saved_type_aware_metadata(envelope)?.is_empty() {
         return Err(
@@ -261,7 +262,7 @@ fn parse_saved_combined(
         );
     }
     let check = present_section(envelope, "/check")
-        .map(|section| SavedDeadCode::parse(section, envelope, root, None, Some("dead-code")))
+        .map(|section| SavedDeadCode::parse(section, envelope, root, resolver, Some("dead-code")))
         .transpose()?;
     let duplication = present_section(envelope, "/duplication")
         .map(|section| parse_saved(section, "section `/duplication`").map(Box::new))

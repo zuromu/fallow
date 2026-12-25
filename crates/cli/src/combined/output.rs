@@ -905,6 +905,9 @@ struct CombinedJsonPrintInput<'a> {
     explain: bool,
     config_fixable: bool,
     gate_flags: CombinedGateFlags,
+    /// The `--group-by` mode, so that `fallow report --from` can group the
+    /// saved `dead_code` section the way this run grouped its output.
+    grouped_by: Option<fallow_output::GroupByMode>,
 }
 
 /// The analysis results of a bare run. `None` for an analysis that did not
@@ -934,6 +937,7 @@ fn combined_json_input<'a>(
         gate_flags: CombinedGateFlags {
             fail_on_stale_baseline: opts.flags.contains(CombinedFlags::FAIL_ON_STALE_BASELINE),
         },
+        grouped_by: opts.group_by.map(Into::into),
     }
 }
 
@@ -978,6 +982,7 @@ fn print_combined_json(
             .map(|loaded| loaded.to_envelope(0));
         let run_id = crate::output_runtime::telemetry_analysis_run_id();
         let output_input = CombinedJsonOutputInput::<EngineCloneMetadata> {
+            grouped_by: input.grouped_by,
             package_baselines: fallow_engine::change_scope::first_package_baselines([
                 input
                     .check_result
@@ -1106,6 +1111,7 @@ fn build_combined_json_output(
     let workspace_diagnostics = combined_workspace_diagnostics(&input);
 
     fallow_output::combined_output::combined_render_model(CombinedJsonOutputInput {
+        grouped_by: input.grouped_by,
         package_baselines: fallow_engine::change_scope::first_package_baselines([
             input
                 .check_result

@@ -3635,6 +3635,12 @@ gate_outcomes?: (GateOutcomes | null)
  */
 request_outcomes?: (RequestOutcomes | null)
 /**
+ * Resolver the run grouped its findings by with `--group-by`. The
+ * `dead_code` section stays flat; `fallow report --from` groups it again
+ * by this mode. Omitted when the run was not grouped.
+ */
+grouped_by?: (GroupByMode | null)
+/**
  * `_meta` block. A `--format json` run of the CLI always sets
  * `telemetry.analysis_run_id`. With `--explain`, it also holds one block
  * for each section.
@@ -23047,6 +23053,12 @@ request_outcomes?: (RequestOutcomes | null)
  * does not narrow the `health` section.
  */
 package_baselines?: PackageBaselineStatus[]
+/**
+ * Resolver the run grouped its findings by with `--group-by`. The
+ * `dead_code` section stays flat; `fallow report --from` groups it again
+ * by this mode. Omitted when the run was not grouped.
+ */
+grouped_by?: (GroupByMode | null)
 /**
  * `_meta` block. A `--format json` run of the CLI always sets
  * `telemetry.analysis_run_id`. With `--explain`, it also holds one block

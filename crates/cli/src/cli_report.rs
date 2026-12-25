@@ -1199,6 +1199,11 @@ fn saved_group_resolver(
     {
         return Ok(None);
     }
+    // A bare run groups only its Markdown and human output. Its other formats
+    // stay flat, so a saved combined envelope is grouped for Markdown alone.
+    if kind == EnvelopeKind::Combined && !matches!(output, OutputFormat::Markdown) {
+        return Ok(None);
+    }
     let explicit = report_config.explicit(root);
     // The discovered config is loaded only when the explicit config gives no
     // CODEOWNERS path, as before. The explicit config, when it loads, is the

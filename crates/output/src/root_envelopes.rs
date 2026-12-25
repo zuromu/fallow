@@ -324,6 +324,11 @@ pub struct CombinedOutput<Check, Duplication, Health> {
     /// does not narrow the `health` section.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub package_baselines: Vec<crate::PackageBaselineStatus>,
+    /// Resolver the run grouped its findings by with `--group-by`. The
+    /// `dead_code` section stays flat; `fallow report --from` groups it again
+    /// by this mode. Omitted when the run was not grouped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grouped_by: Option<crate::GroupByMode>,
     /// `_meta` block. A `--format json` run of the CLI always sets
     /// `telemetry.analysis_run_id`. With `--explain`, it also holds one block
     /// for each section.
@@ -844,6 +849,7 @@ mod tests {
     fn serialize_combined_json_output_applies_combined_kind() {
         let value = serialize_combined_json_output(
             CombinedOutput {
+                grouped_by: None,
                 package_baselines: Vec::new(),
                 gate_outcomes: None,
                 request_outcomes: None,

@@ -979,6 +979,9 @@ pub(crate) fn write_combined_wire_json_with_fingerprints<M: CloneMetadata>(
             &relative(&input.package_baselines, &prefix),
         )?;
     }
+    if let Some(mode) = &input.grouped_by {
+        obj.field("grouped_by", mode)?;
+    }
     if let Some(meta) = &combined_meta.before_sections {
         obj.field("_meta", meta)?;
     }

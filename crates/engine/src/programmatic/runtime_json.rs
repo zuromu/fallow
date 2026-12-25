@@ -58,6 +58,7 @@ pub fn serialize_combined_programmatic_json(
 
     fallow_output::combined_output::combined_render_model(
         fallow_output::combined_output::CombinedJsonOutputInput {
+            grouped_by: None,
             package_baselines: crate::change_scope::first_package_baselines([
                 dead_code
                     .as_ref()

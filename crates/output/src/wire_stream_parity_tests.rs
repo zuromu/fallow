@@ -424,6 +424,7 @@ fn f2_stream_combined_matches_value_oracle_with_duplication_baseline() {
     let mut pretty_out = String::new();
     for pretty in [false, true] {
         let make_input = |with_payload: bool| CombinedJsonOutputInput {
+            grouped_by: None,
             package_baselines: Vec::new(),
             gate_outcomes: None,
             request_outcomes: None,
@@ -513,6 +514,7 @@ fn f3_stream_combined_matches_value_oracle_with_baseline_regression_and_abstain(
 
         for pretty in [false, true] {
             let make_input = || CombinedJsonOutputInput::<TestMetadata> {
+                grouped_by: None,
                 package_baselines: Vec::new(),
                 gate_outcomes: None,
                 request_outcomes: None,
@@ -579,6 +581,7 @@ fn stream_combined_omits_the_section_that_skipped_names() {
         };
         for explain in [false, true] {
             let make_input = || CombinedJsonOutputInput::<TestMetadata> {
+                grouped_by: None,
                 package_baselines: Vec::new(),
                 gate_outcomes: None,
                 request_outcomes: None,
@@ -662,6 +665,7 @@ fn a_closed_sink_is_an_io_error_in_each_writer() {
         telemetry_analysis_run_id: None,
     };
     let combined = || CombinedJsonOutputInput::<TestMetadata> {
+        grouped_by: None,
         package_baselines: Vec::new(),
         gate_outcomes: None,
         request_outcomes: None,

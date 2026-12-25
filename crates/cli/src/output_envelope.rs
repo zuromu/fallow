@@ -49,6 +49,7 @@ mod tests {
 
     fn combined_output() -> CombinedOutput<EngineCloneMetadata> {
         CombinedOutput {
+            grouped_by: None,
             package_baselines: Vec::new(),
             gate_outcomes: None,
             request_outcomes: None,

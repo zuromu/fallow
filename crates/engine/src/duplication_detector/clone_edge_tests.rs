@@ -214,3 +214,28 @@ fn functions_differing_only_in_regex_literal_are_not_clones() {
         "clone groups with different regex literals must have distinct fingerprints"
     );
 }
+
+#[test]
+fn function_clone_includes_the_closing_brace() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let function = r#"export function total(items) {
+  let sum = 0;
+  for (const item of items) {
+    const price = item.price * item.quantity;
+    const discount = price * item.rate;
+    sum += price - discount;
+    log(item.name, price, discount);
+  }
+  return round(sum, 2);
+}
+"#;
+    let groups = line_ranges(
+        dir.path(),
+        &[("a.js", function.to_owned()), ("b.js", function.to_owned())],
+    );
+
+    assert_eq!(
+        groups,
+        vec![vec!["a.js:1-10".to_string(), "b.js:1-10".to_string()]]
+    );
+}

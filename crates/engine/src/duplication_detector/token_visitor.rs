@@ -613,6 +613,7 @@ impl<'a> Visit<'a> for TokenExtractor<'_, 'a> {
     }
 
     fn visit_function_body(&mut self, body: &FunctionBody<'a>) {
+        self.push_punc(PunctuationType::OpenBrace, head(body.span));
         self.scopes.enter();
         self.scopes.declare_function_or_script_statements(
             &body.statements,
@@ -620,14 +621,17 @@ impl<'a> Visit<'a> for TokenExtractor<'_, 'a> {
         );
         walk::walk_function_body(self, body);
         self.scopes.leave();
+        self.push_punc(PunctuationType::CloseBrace, tail(body.span));
     }
 
     fn visit_static_block(&mut self, block: &StaticBlock<'a>) {
+        self.push_punc(PunctuationType::OpenBrace, head(block.span));
         self.scopes.enter();
         self.scopes
             .declare_function_or_script_statements(&block.body, self.is_local_binding_context());
         walk::walk_static_block(self, block);
         self.scopes.leave();
+        self.push_punc(PunctuationType::CloseBrace, tail(block.span));
     }
 
     fn visit_block_statement(&mut self, block: &BlockStatement<'a>) {
